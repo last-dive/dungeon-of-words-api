@@ -32,12 +32,12 @@ const MONSTER_TYPES = [
     {name: '牛头怪', icon: 'minotaur'}
 ];
 
-// API 配置 - 使用 OpenAI (兼容格式)
+// API 配置 - 使用 MiniMax (Anthropic 兼容格式)
 const API_CONFIG = {
-    provider: 'openai',
-    apiUrl: 'https://api.openai.com/v1/chat/completions',
-    apiKey: process.env.OPENAI_API_KEY || '',
-    model: 'gpt-4o-mini'
+    provider: 'minimax',
+    apiUrl: 'https://api.minimaxi.com/anthropic/v1/messages',
+    apiKey: process.env.MINIMAX_API_KEY || 'sk-cp-hX9n_PhGdUGzJaMzbtGftOec-ZB3A-CS0i_a1WUlsjZucRPAaODf85GqI_nblGEvQWINhxq7YSRBsaqfbOcx761waQ8Y4a_dll03xvUdnx3dXLe2azy-2EY',
+    model: 'MiniMax-M2.5-highspeed'
 };
 
 // ==================== 游戏状态 ====================
@@ -71,23 +71,60 @@ function getPlayerDamage() {
 // ==================== LLM API 调用 ====================
 async function callLLM(prompt) {
     try {
-        const response = await axios.post(
-            API_CONFIG.apiUrl,
-            {
-                model: API_CONFIG.model,
-                messages: [{ role: 'user', content: prompt }],
-                max_tokens: 500
-            },
-            {
-                headers: {
-                    'Authorization': `Bearer ${API_CONFIG.apiKey}`,
-                    'Content-Type': 'application/json'
+        let response;
+        
+        if (API_CONFIG.provider === 'minimax') {
+            // MiniMax API - Anthropic 兼容格式
+            response = await axios.post(
+                API_CONFIG.apiUrl,
+                {
+                    model: API_CONFIG.model,
+                    messages: [{ role: 'user', content: prompt }],
+                    max_tokens: 500,
+                    temperature: 0.7
+                },
+                {
+                    headers: {
+                        'x-api-key': API_CONFIG.apiKey,
+                        'anthropic-version': '2023-06-01',
+                        'Content-Type': 'application/json'
+                    }
                 }
+            );
+            
+            if (response.data.content && response.data.content.length > 0) {
+                // 找到 text 类型的 content
+                const textContent = response.data.content.find(c => c.type === 'text');
+                if (textContent && textContent.text) {
+                    return textContent.text;
+                }
+                return `[API错误: 无text内容]`;
+            } else {
+                return `[API错误: 无效响应格式]`;
             }
-        );
-        return response.data.choices[0].message.content;
+        } else {
+            // OpenAI 兼容格式
+            response = await axios.post(
+                API_CONFIG.apiUrl,
+                {
+                    model: API_CONFIG.model,
+                    messages: [{ role: 'user', content: prompt }],
+                    max_tokens: 500
+                },
+                {
+                    headers: {
+                        'Authorization': `Bearer ${API_CONFIG.apiKey}`,
+                        'Content-Type': 'application/json'
+                    }
+                }
+            );
+            return response.data.choices[0].message.content;
+        }
     } catch (error) {
         console.error('LLM API Error:', error.message);
+        if (error.response) {
+            console.error('Response data:', error.response.data);
+        }
         return `[API错误: ${error.message}]`;
     }
 }
